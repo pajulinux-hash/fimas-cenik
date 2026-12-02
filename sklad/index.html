@@ -140,6 +140,15 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 #pfoot{display:flex;align-items:center;justify-content:center;gap:2vw;margin-top:2vh}
 #back{background:var(--ink);color:#fff;border:0;border-radius:1vh;padding:1.6vh 3vh;font:700 2.6vh var(--head);text-transform:uppercase;letter-spacing:.06em;cursor:pointer;border-bottom:.5vh solid var(--accent)}
 #idle{color:var(--steel);font-size:2vh}
+#radio{display:none;align-items:center;gap:1vh;background:#fff;border:1px solid #e3e6ea;border-radius:1.2vh;padding:.8vh 1.2vh .8vh 2vh;box-shadow:0 .4vh 1.2vh rgba(31,61,35,.08)}
+#radio.on{display:flex}
+#radio .rl{font:800 2.6vh var(--head);text-transform:uppercase;color:var(--ink);margin-right:1vh;white-space:nowrap}
+#radio .rl small{display:block;font:600 1.6vh var(--body);color:var(--steel);text-transform:none}
+#radio button{border:0;border-radius:.9vh;padding:1.3vh 2vh;font:700 2.4vh var(--head);text-transform:uppercase;cursor:pointer;background:var(--brand-lt);color:var(--ink)}
+#radio button.hl{background:var(--accent);color:var(--ink-3)}
+#radio button.red{background:#d93a2b;color:#fff}
+#radio .vol{font:700 2.4vh var(--head);min-width:6vh;text-align:center;color:var(--ink)}
+#hint .notif{position:static;display:inline-block;min-width:3.4vh;height:3.4vh;font-size:2.2vh;line-height:3.4vh;padding:0 1vh;margin-left:1.2vh;box-shadow:none;vertical-align:middle}
 #ver{text-align:center;color:var(--steel);font-size:1.6vh;margin-top:1.2vh}
 #ver b{color:var(--ink)}
 
@@ -168,14 +177,18 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 <div id="ticker"><b id="tickerk">Informace</b><span id="tickert"></span></div>
 <div id="loop"></div>
 <div id="dots"></div>
-<div id="hint">👆 Dotkněte se obrazovky – e-shop a katalogy dílů</div>
+<div id="hint">👆 Dotkněte se obrazovky – e-shop a katalogy dílů<span class="notif" id="hintN" style="display:none"></span></div>
 <div id="prog"></div>
 
 <div id="portal">
   <h1>Weby a aplikace FIMAS</h1>
   <div class="sub">Vyberte, co chcete otevřít. Z webu nebo katalogu se vrátíte žlutými tlačítky <b>← Zpět</b> a <b>Rozcestník</b> vpravo dole. Po nečinnosti se obrazovka sama vrátí do prezentace.</div>
   <div id="tiles"></div>
-  <div id="pfoot"><button id="back">◀ Zpět na prezentaci</button><div id="idle"></div></div>
+  <div id="pfoot"><button id="back">◀ Zpět na prezentaci</button>
+    <div id="radio"><div class="rl">📻 Rock Rádio<small id="rStav">…</small></div>
+      <button data-r="onoff" id="rOnOff">Zapnout</button><button data-r="mute" id="rMute">Ztlumit</button>
+      <button data-r="voldown">−</button><span class="vol" id="rVol">–</span><button data-r="volup">+</button></div>
+    <div id="idle"></div></div>
   <div id="ver"><b>Smart shop</b> verze 1.0.26 · autor: Pavel Juráček</div>
 </div>
 
@@ -383,6 +396,7 @@ function showSnote(n){
   $("#snote").style.display = n>0 ? "flex" : "none"; $("#snoteN").textContent = n;
   const i = LINKS.findIndex(l=>l.icon==="note"), t = document.querySelector(`#tiles .tile[data-i="${i}"]`); if(!t) return;
   let b = t.querySelector(".notif");
+  const h=$("#hintN"); h.style.display = n>0 ? "inline-block" : "none"; h.textContent = "SkladNote: " + n;
   if(n>0){ if(!b){ b=document.createElement("span"); b.className="notif"; t.prepend(b); } b.textContent = n>99?"99+":n; t.classList.add("hasnotif"); }
   else if(b){ b.remove(); t.classList.remove("hasnotif"); }
 }
@@ -390,6 +404,22 @@ async function loadSnote(){
   try{ const r=await fetch(CONFIG.skladnoteApi+"?akce=pocet&t="+Date.now(),{cache:"no-store"}); const j=await r.json(); if(j.ok) showSnote(+j.nove||0); }catch(e){}
 }
 loadSnote(); setInterval(loadSnote,60000);
+
+/* Rádio: hraje ho start-kiosk.ps1 (běží i při prohlížení e-shopu a katalogů). Stránka posílá povely přes
+   titulek okna ([R:povel:číslo]) a stav čte ze souboru radio-stav.js, který skript zapisuje. Jen na mini PC. */
+const TITLE=document.title;
+function radioCmd(c){ document.title=TITLE+" [R:"+c+":"+Date.now()+"]"; $("#rStav").textContent="…"; setTimeout(loadRadio,1800); setTimeout(loadRadio,3500); }
+function showRadio(){
+  const r=window.RADIO; if(!r) return; $("#radio").classList.add("on");
+  $("#rOnOff").textContent = r.on ? "■ Vypnout" : "▶ Zapnout"; $("#rOnOff").className = r.on ? "" : "hl";
+  $("#rMute").textContent = r.mute ? "🔊 Zesílit" : "🔇 Ztlumit"; $("#rMute").className = r.mute ? "red" : "";
+  $("#rVol").textContent = r.vol + " %";
+  $("#rStav").textContent = !r.on ? "vypnuto" : r.mute ? "ztlumeno" : (r.hraje ? "hraje" : "připojuji…");
+}
+function loadRadio(){ const sc=document.createElement("script"); sc.src="radio-stav.js?t="+Date.now(); sc.onload=()=>{showRadio();sc.remove();}; sc.onerror=()=>sc.remove(); document.head.appendChild(sc); }
+$("#radio").addEventListener("click",e=>{ e.stopPropagation(); const b=e.target.closest("button[data-r]"); if(!b) return;
+  const r=window.RADIO||{}; let c=b.dataset.r; if(c==="onoff") c=r.on?"off":"on"; if(c==="mute") c=r.mute?"unmute":"mute"; radioCmd(c); });
+if(location.protocol==="file:"){ loadRadio(); setInterval(()=>{ if(mode==="portal") loadRadio(); },5000); }
 (function progress(){ if(mode==="loop") $("#prog").style.width=Math.min(100,(performance.now()-start)/(CONFIG.slideSeconds*10))+"%"; requestAnimationFrame(progress); })();
 show(0);
 
