@@ -53,19 +53,30 @@ textarea{min-height:170px;resize:vertical}
 #adminBox .btn{font-size:18px;padding:10px 16px}
 .filters{display:flex;gap:12px;margin-bottom:18px;flex-wrap:wrap}
 .filters input{flex:1;min-width:260px}
-.filters select{width:200px}
+.filters select{width:300px}
 .item{background:#fff;border-radius:12px;padding:18px 22px;margin-bottom:12px;border-left:8px solid var(--line);box-shadow:0 3px 10px rgba(31,61,35,.06)}
-.item.s-Nový{border-left-color:var(--red)}
-.item.s-Evidováno{border-left-color:var(--accent)}
-.item.s-Vyřízeno{border-left-color:var(--brand);opacity:.75}
+.filters .skryt{display:flex;align-items:center;gap:8px;font:700 18px var(--head);text-transform:uppercase;color:var(--ink);cursor:pointer;user-select:none}
+.filters .skryt input{flex:none;min-width:0;width:26px;height:26px;accent-color:var(--brand);margin:0}
+.pocet{color:var(--steel);font-size:15px;margin:-8px 0 12px}
+.item.k-novy{border-left-color:var(--red)}
+.item.k-evid{border-left-color:var(--accent)}
+.item.k-popt{border-left-color:#2f6fb3}
+.item.k-cesta{border-left-color:#7b4fb3}
+.item.k-servis{border-left-color:#d9771e}
+.item.k-jiny{border-left-color:var(--steel)}
+.item.k-vyr{border-left-color:var(--brand);opacity:.75}
 .ih{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}
 .ih b{font:800 24px var(--head)}
 .ih .no{font:700 18px var(--head);color:var(--steel)}
 .ih .dt{color:var(--steel);font-size:15px;margin-left:auto}
 .chip{display:inline-block;border-radius:99px;padding:3px 12px;font:700 15px var(--head);text-transform:uppercase;letter-spacing:.05em}
-.chip.Nový{background:#fbe9e7;color:var(--red)}
-.chip.Evidováno{background:#fdf3d7;color:#8a6500}
-.chip.Vyřízeno{background:var(--brandlt);color:var(--ink)}
+.chip.k-novy{background:#fbe9e7;color:var(--red)}
+.chip.k-evid{background:#fdf3d7;color:#8a6500}
+.chip.k-popt{background:#e3eefa;color:#1f5390}
+.chip.k-cesta{background:#efe7f8;color:#5a3590}
+.chip.k-servis{background:#fdebd9;color:#9a4f0c}
+.chip.k-jiny{background:#eceef0;color:var(--steel)}
+.chip.k-vyr{background:var(--brandlt);color:var(--ink)}
 .meta{color:var(--steel);font-size:16px;margin:6px 0 8px}
 .meta a{color:var(--ink)}
 .req{white-space:pre-wrap;font-size:18px;line-height:1.45}
@@ -128,9 +139,11 @@ textarea{min-height:170px;resize:vertical}
   <section id="v-seznam" class="hidden">
     <div class="filters">
       <input id="hledat" placeholder="Hledat: číslo, firma, jméno, IČO, telefon, text…">
-      <select id="filtr"><option value="">Všechny stavy</option><option>Nový</option><option>Evidováno</option><option>Vyřízeno</option></select>
+      <select id="filtr"><option value="">Všechny stavy</option></select>
+      <label class="skryt"><input type="checkbox" id="skrytVyr" checked> Skrýt vyřízené</label>
       <button class="btn l" id="obnovit">Obnovit</button>
     </div>
+    <div class="pocet" id="pocet"></div>
     <div id="list"><div class="empty">Načítám…</div></div>
   </section>
 </main>
@@ -223,16 +236,33 @@ $("#odeslat").onclick = async () => {
 /* přehled */
 async function nacti() {
   $("#list").innerHTML = '<div class="empty">Načítám…</div>';
-  try { polozky = (await api("seznam")).polozky; vykresli(); }
+  try { polozky = (await api("seznam")).polozky; naplnFiltr(); vykresli(); }
   catch (e) { $("#list").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
+}
+/* stavy v pořadí, jak požadavek postupuje; stav, který přibude v tabulce, se do filtru doplní sám */
+const STAVY = ["Nový", "Evidováno", "Poptáno u dodavatele", "Díly jsou na cestě k nám", "Na servisu", "Vyřízeno"];
+const BARVY = { "Nový": "novy", "Evidováno": "evid", "Poptáno u dodavatele": "popt", "Díly jsou na cestě k nám": "cesta", "Na servisu": "servis", "Vyřízeno": "vyr" };
+const jeVyrizeno = s => /^vyřízen/i.test(s || "");
+const kls = s => "k-" + (BARVY[s] || (jeVyrizeno(s) ? "vyr" : "jiny"));
+try { const u = localStorage.getItem("skladnoteSkrytVyr"); if (u !== null) $("#skrytVyr").checked = u === "1"; } catch (e) {}
+function naplnFiltr() {
+  const sel = $("#filtr"), puv = sel.value, n = {};
+  polozky.forEach(p => { n[p.stav] = (n[p.stav] || 0) + 1; });
+  const vse = STAVY.concat(Object.keys(n).filter(s => !STAVY.includes(s)).sort((a, b) => a.localeCompare(b, "cs")));
+  sel.innerHTML = '<option value="">Všechny stavy</option>' +
+    vse.map(s => `<option value="${esc(s)}">${esc(s)} (${n[s] || 0})</option>`).join("");
+  sel.value = vse.includes(puv) ? puv : "";
 }
 function vykresli() {
   const q = $("#hledat").value.trim().toLowerCase(), f = $("#filtr").value;
-  const v = polozky.filter(p => (!f || p.stav === f) &&
+  const skryt = $("#skrytVyr").checked && !jeVyrizeno(f);   // vybraný stav Vyřízeno se ukáže vždy
+  const v = polozky.filter(p => (!f || p.stav === f) && !(skryt && jeVyrizeno(p.stav)) &&
     (!q || [p.cislo, p.firma, p.jmeno, p.ico, p.telefon, p.email, p.pozadavek, p.zapsal, p.poznamka].join(" ").toLowerCase().includes(q)));
+  const skryto = polozky.filter(p => jeVyrizeno(p.stav)).length;
+  $("#pocet").textContent = `Zobrazeno ${v.length} z ${polozky.length}` + (skryt && skryto ? ` · skryto vyřízených: ${skryto}` : "");
   if (!v.length) { $("#list").innerHTML = '<div class="empty">Nic nenalezeno.</div>'; return; }
-  $("#list").innerHTML = v.map(p => `<div class="item s-${esc(p.stav)}">
-    <div class="ih"><span class="no">${esc(p.cislo)}</span><b>${esc(p.firma || p.jmeno || "Bez jména")}</b><span class="chip ${esc(p.stav)}">${esc(p.stav)}</span>
+  $("#list").innerHTML = v.map(p => `<div class="item ${kls(p.stav)}">
+    <div class="ih"><span class="no">${esc(p.cislo)}</span><b>${esc(p.firma || p.jmeno || "Bez jména")}</b><span class="chip ${kls(p.stav)}">${esc(p.stav)}</span>
       <span class="dt">${esc(p.zapsano)}${p.zapsal ? " · zapsal " + esc(p.zapsal) : ""}</span></div>
     <div class="meta">${[p.firma && p.jmeno ? esc(p.jmeno) : "", p.ico ? "IČO " + esc(p.ico) : "", p.telefon ? esc(p.telefon) : "", p.email ? esc(p.email) : ""].filter(Boolean).join(" · ")}</div>
     <div class="req">${esc(p.pozadavek)}</div>
@@ -244,7 +274,8 @@ function vykresli() {
       <button class="btn l" data-s="Nový">Vrátit na Nový</button></div>` : ""}
   </div>`).join("");
 }
-$("#hledat").oninput = vykresli; $("#filtr").onchange = vykresli; $("#obnovit").onclick = nacti;
+$("#hledat").oninput = vykresli; $("#filtr").onchange = vykresli;
+$("#skrytVyr").onchange = () => { try { localStorage.setItem("skladnoteSkrytVyr", $("#skrytVyr").checked ? "1" : "0"); } catch (e) {} vykresli(); }; $("#obnovit").onclick = nacti;
 $("#list").onclick = async e => {
   const b = e.target.closest("button[data-s]"); if (!b) return;
   const box = b.closest(".adm"); b.disabled = true;
