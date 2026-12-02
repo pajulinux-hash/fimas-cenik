@@ -76,6 +76,8 @@ textarea{min-height:170px;resize:vertical}
 .chip.k-cesta{background:#efe7f8;color:#5a3590}
 .chip.k-servis{background:#fdebd9;color:#9a4f0c}
 .chip.k-jiny{background:#eceef0;color:var(--steel)}
+.chip.novinka{background:#d93a2b;color:#fff}
+.item.je-nova{box-shadow:0 0 0 3px #d93a2b,0 3px 10px rgba(31,61,35,.06)}
 .chip.k-vyr{background:var(--brandlt);color:var(--ink)}
 .meta{color:var(--steel);font-size:16px;margin:6px 0 8px}
 .meta a{color:var(--ink)}
@@ -156,7 +158,7 @@ const API = "https://script.google.com/macros/s/AKfycbxK-RJt7HwD-tuxG7HZvna81qlo
 const APP_NAME = "Smart shop", APP_VERSION = "1.0.26";
 const $ = s => document.querySelector(s);
 document.querySelectorAll(".appver").forEach(e => e.textContent = APP_VERSION);
-let heslo = "", spravce = false, polozky = [];
+let heslo = "", spravce = false, polozky = [], nove = new Set();   // nove = zapsal/změnil správce od posledního přečtení
 const store = { get:k=>{try{return sessionStorage.getItem(k)}catch(e){return null}}, set:(k,v)=>{try{sessionStorage.setItem(k,v)}catch(e){}} };
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
@@ -236,7 +238,7 @@ $("#odeslat").onclick = async () => {
 /* přehled */
 async function nacti() {
   $("#list").innerHTML = '<div class="empty">Načítám…</div>';
-  try { polozky = (await api("seznam")).polozky; naplnFiltr(); vykresli(); }
+  try { const j = await api("seznam"); polozky = j.polozky; (j.novinky || []).forEach(c => nove.add(String(c))); naplnFiltr(); vykresli(); }
   catch (e) { $("#list").innerHTML = `<div class="empty">${esc(e.message)}</div>`; }
 }
 /* stavy v pořadí, jak požadavek postupuje; stav, který přibude v tabulce, se do filtru doplní sám */
@@ -261,8 +263,8 @@ function vykresli() {
   const skryto = polozky.filter(p => jeVyrizeno(p.stav)).length;
   $("#pocet").textContent = `Zobrazeno ${v.length} z ${polozky.length}` + (skryt && skryto ? ` · skryto vyřízených: ${skryto}` : "");
   if (!v.length) { $("#list").innerHTML = '<div class="empty">Nic nenalezeno.</div>'; return; }
-  $("#list").innerHTML = v.map(p => `<div class="item ${kls(p.stav)}">
-    <div class="ih"><span class="no">${esc(p.cislo)}</span><b>${esc(p.firma || p.jmeno || "Bez jména")}</b><span class="chip ${kls(p.stav)}">${esc(p.stav)}</span>
+  $("#list").innerHTML = v.map(p => `<div class="item ${kls(p.stav)}${nove.has(String(p.cislo)) ? " je-nova" : ""}">
+    <div class="ih"><span class="no">${esc(p.cislo)}</span><b>${esc(p.firma || p.jmeno || "Bez jména")}</b><span class="chip ${kls(p.stav)}">${esc(p.stav)}</span>${nove.has(String(p.cislo)) ? '<span class="chip novinka">Novinka</span>' : ""}
       <span class="dt">${esc(p.zapsano)}${p.zapsal ? " · zapsal " + esc(p.zapsal) : ""}</span></div>
     <div class="meta">${[p.firma && p.jmeno ? esc(p.jmeno) : "", p.ico ? "IČO " + esc(p.ico) : "", p.telefon ? esc(p.telefon) : "", p.email ? esc(p.email) : ""].filter(Boolean).join(" · ")}</div>
     <div class="req">${esc(p.pozadavek)}</div>
