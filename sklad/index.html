@@ -29,7 +29,7 @@ html,body{height:100%;background:var(--ink-3);color:#fff;font-family:var(--body)
 #clock small{display:block;font:500 1.8vh var(--body);color:#cfe0cf;margin-top:.4vh}
 
 /* SMYČKA */
-#loop{position:fixed;inset:10vh 0 0 0}
+#loop{position:fixed;inset:10vh 0 7vh 0}
 body.msg #loop, body.msg #portal{top:16vh}
 #ticker{position:fixed;top:10vh;left:0;right:0;height:6vh;display:none;align-items:center;gap:1.6vw;padding:0 3.5vw;background:var(--accent);color:var(--ink-3);z-index:6;font:700 3vh var(--head);text-transform:uppercase;letter-spacing:.03em;white-space:nowrap;overflow:hidden}
 body.msg #ticker{display:flex}
@@ -54,7 +54,7 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 .slide:has(.contain) .shade{display:none}
 .photo.full{width:100%}
 .shade.full{background:linear-gradient(90deg,rgba(22,48,26,.94) 0%,rgba(22,48,26,.8) 32%,rgba(22,48,26,.25) 58%,rgba(22,48,26,0) 72%)}
-.introcard{position:absolute;right:5vw;bottom:10vh;width:31vw;aspect-ratio:16/10;border-radius:1.6vh;border:.6vh solid #fff;background-size:cover;background-position:center;box-shadow:0 2vh 5vh rgba(0,0,0,.45);transform:rotate(-1.2deg)}
+.introcard{position:absolute;right:5vw;bottom:15vh;width:29vw;aspect-ratio:16/10;border-radius:1.6vh;border:.6vh solid #fff;background-size:cover;background-position:center;box-shadow:0 2vh 5vh rgba(0,0,0,.45);transform:rotate(-1.2deg)}
 .introcard span{position:absolute;left:-.6vh;bottom:-5.2vh;background:var(--accent);color:var(--ink-3);font:700 2.4vh var(--head);text-transform:uppercase;letter-spacing:.06em;padding:.8vh 2vh;border-radius:.8vh}
 .slide.pf .shade{background:linear-gradient(180deg,rgba(6,32,78,.55) 0%,rgba(6,32,78,.2) 42%,rgba(6,32,78,0) 58%)}
 .slide.pf .txt{left:8vw;right:8vw;width:auto;top:5vh;bottom:auto;padding:0;align-items:center;text-align:center;text-shadow:0 .3vh 1.6vh rgba(0,20,60,.55)}
@@ -118,11 +118,19 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 .book span{font-size:2.2vh;color:#cfe0cf}
 
 /* indikátor + výzva */
-#prog{position:fixed;left:0;bottom:0;height:.8vh;background:var(--accent);width:0;z-index:5}
-#dots{position:fixed;bottom:2.6vh;left:5vw;display:flex;gap:1vh;z-index:5}
+#tiraz{position:fixed;left:0;right:0;bottom:0;height:7vh;display:flex;align-items:center;gap:2vw;padding:0 3.5vw;background:var(--ink-3);border-top:.4vh solid var(--accent);z-index:6}
+#tiraz .ozn{flex:none;font:800 2.4vh var(--head);letter-spacing:.12em;text-transform:uppercase;background:var(--accent);color:var(--ink-3);padding:.7vh 1.6vh;border-radius:.8vh}
+#tiraz .txtwrap{flex:1;overflow:hidden;white-space:nowrap;mask-image:linear-gradient(90deg,#000 94%,transparent)}
+#tiraz #oznText{display:inline-block;font:700 3vh var(--head);color:#fff;letter-spacing:.02em}
+#tiraz #oznText.run{padding-left:100%;animation:jede var(--dur,20s) linear infinite}
+@keyframes jede{from{transform:translateX(0)}to{transform:translateX(-100%)}}
+#tiraz .autor{flex:none;font-size:1.8vh;color:#b9cbb8;text-align:right;line-height:1.3}
+#tiraz .autor b{color:var(--accent);font-family:var(--head);font-size:2.2vh;letter-spacing:.04em}
+#prog{position:fixed;left:0;bottom:7vh;height:.8vh;background:var(--accent);width:0;z-index:5}
+#dots{position:fixed;bottom:9.6vh;left:5vw;display:flex;gap:1vh;z-index:5}
 #dots i{width:1.3vh;height:1.3vh;border-radius:50%;background:rgba(255,255,255,.25)}
 #dots i.on{background:var(--accent)}
-#hint{position:fixed;bottom:2vh;left:50%;transform:translateX(-50%);font-size:2.1vh;color:#fff;background:rgba(22,48,26,.85);padding:1vh 2.4vh;border-radius:99px;border:1px solid rgba(255,255,255,.2);z-index:5;animation:pulse 3s infinite}
+#hint{position:fixed;bottom:9vh;left:50%;transform:translateX(-50%);font-size:2.1vh;color:#fff;background:rgba(22,48,26,.85);padding:1vh 2.4vh;border-radius:99px;border:1px solid rgba(255,255,255,.2);z-index:5;animation:pulse 3s infinite}
 @keyframes pulse{50%{opacity:.55}}
 
 /* ROZCESTNÍK */
@@ -193,6 +201,8 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 <div id="dots"></div>
 <div id="hint">👆 Dotkněte se obrazovky – e-shop a katalogy dílů<span class="notif" id="hintN" style="display:none"></span></div>
 <div id="prog"></div>
+<div id="tiraz"><span class="ozn">📢 Oznámení</span><div class="txtwrap"><span id="oznText">Vítejte v našem novém informačním systému</span></div>
+  <div class="autor"><b>FIMAS – Smart shop verze 1.0.26</b><br>autor: Pavel Juráček</div></div>
 
 <div id="portal">
   <h1>Weby a aplikace FIMAS</h1>
@@ -224,7 +234,8 @@ const CONFIG = {
   cenikUrl: "https://pajulinux-hash.github.io/fimas-cenik/",
   skladnoteApi: "https://script.google.com/macros/s/AKfycbxK-RJt7HwD-tuxG7HZvna81qloTHKfQZ7dNvylUBuJFfki5SVt54_BIIn3TC10trEI/exec",  // počet novinek od správce
   hlaseniUrl: "https://pajulinux-hash.github.io/fimas-cenik/sklad/hlaseni.txt",  // hlášení na monitor
-  hlaseniMinutes: 2,       // jak často kontrolovat nové hlášení
+  hlaseniMinutes: 2,
+  oznameniUrl: "https://pajulinux-hash.github.io/fimas-cenik/sklad/oznameni.txt",   // text v tiráži dole (1. řádek)       // jak často kontrolovat nové hlášení
   cenikPin: "1994",        // PIN k ceníku a složkám s katalogy ("" = bez PINu) – ZMĚŇTE
   pinMinutes: 10,          // po zadání PINu není potřeba ho znovu zadávat (min)
   katalogy: "file:///C:/FIMAS/smycka/katalogy.html#",   // složky s PDF katalogy na mini PC (Windows)
@@ -414,6 +425,17 @@ async function loadMsg(){
 }
 loadMsg(); setInterval(loadMsg,CONFIG.hlaseniMinutes*60000);
 
+/* Tiráž – oznámení dole, vidět stále. Text = první neprázdný řádek souboru oznameni.txt na GitHubu. */
+function setOzn(t){
+  const el=$("#oznText"); if(!t || el.dataset.t===t) return; el.dataset.t=t; el.textContent=t; el.classList.remove("run");
+  requestAnimationFrame(()=>{ const w=el.parentElement.clientWidth; if(el.scrollWidth>w){ el.style.setProperty("--dur",Math.round((el.scrollWidth+w)/90)+"s"); el.classList.add("run"); } });
+}
+async function loadOzn(){
+  try{ const r=await fetch(CONFIG.oznameniUrl+"?t="+Date.now(),{cache:"no-store"}); if(!r.ok) return;
+    const t=(await r.text()).split(/\r?\n/).map(x=>x.trim()).find(x=>x && !x.startsWith("#")); if(t) setOzn(t); }catch(e){}
+}
+loadOzn(); setInterval(loadOzn,CONFIG.hlaseniMinutes*60000);
+
 /* SkladNote – „notifikace“: co zapíše nebo změní správce, ukáže se červeně, dokud kluci neotevřou Přehled */
 function showSnote(n){
   $("#snote").style.display = n>0 ? "flex" : "none"; $("#snoteN").textContent = n;
@@ -454,8 +476,8 @@ $("#tiles").innerHTML = LINKS.map((l,i)=>`<a class="tile${l.internal?" internal"
   <div class="b"><div class="t">${l.t}</div><div class="d">${l.d}</div><div class="u">${l.internal?"jen pro zaměstnance":l.u.replace(/^https?:\/\/(www\.)?/,"")}</div></div></a>`).join("");
 
 let lastAct=Date.now();
-function openPortal(){ if(mode==="portal")return; mode="portal"; clearTimeout(timer); $("#portal").classList.add("on"); ["#hint","#dots","#prog"].forEach(s=>$(s).style.display="none"); }
-function closePortal(){ mode="loop"; $("#portal").classList.remove("on"); $("#pin").classList.remove("on"); ["#hint","#dots","#prog"].forEach(s=>$(s).style.display=""); show(0); }
+function openPortal(){ if(mode==="portal")return; mode="portal"; clearTimeout(timer); $("#portal").classList.add("on"); ["#hint","#dots","#prog","#tiraz"].forEach(s=>$(s).style.display="none"); }
+function closePortal(){ mode="loop"; $("#portal").classList.remove("on"); $("#pin").classList.remove("on"); ["#hint","#dots","#prog","#tiraz"].forEach(s=>$(s).style.display=""); show(0); }
 $("#back").addEventListener("click",e=>{e.stopPropagation();closePortal();});
 
 /* PIN k interním dlaždicím (ceník + složky s katalogy) */
