@@ -13,10 +13,11 @@
 #v našem novém 
 #informačním systému FIMAS - Smart shop verze 1.0.26
 #autor: Pavel Juráček
-platí do: 03.01.2027
+#platí do: 03.01.2027
 # důležité: ano
 
-Vítejte v našem novém informačním systému FIMAS - Smart shop verze 1.0.26 / autor: Pavel Juráček
+Vítejte v našem novém informačním systému 
+FIMAS - Smart shop verze 1.0.26 / autor: Pavel Juráček
 
 PROVOZ FIRMY MEZI SVÁTKY
 dovolená 21.12.2026 -  1.1.2027
