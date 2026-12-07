@@ -499,6 +499,8 @@ $("#tiles").innerHTML = LINKS.map((l,i)=>`<a class="tile${l.internal?" internal"
 
 let lastAct=Date.now();
 function openPortal(){ if(mode==="portal")return; mode="portal"; clearTimeout(timer); $("#portal").classList.add("on"); ["#hint","#dots","#prog","#tiraz"].forEach(s=>$(s).style.display="none"); }
+// návrat z webu tlačítkem Zpět/Rozcestník (historie prohlížeče) → rovnou rozcestník
+window.addEventListener("pageshow",e=>{ const n=(performance.getEntriesByType("navigation")[0]||{}).type; if(e.persisted||n==="back_forward") openPortal(); });
 function closePortal(){ mode="loop"; $("#portal").classList.remove("on"); $("#pin").classList.remove("on"); ["#hint","#dots","#prog","#tiraz"].forEach(s=>$(s).style.display=""); show(0); }
 $("#back").addEventListener("click",e=>{e.stopPropagation();closePortal();});
 
