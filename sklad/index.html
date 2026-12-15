@@ -141,8 +141,18 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 #portal h1{font:800 5.6vh var(--head);text-transform:uppercase;text-align:center}
 #portal .sub{color:var(--steel);font-size:2vh;margin:.4vh 0 2.4vh;text-align:center}
 #tiles{display:flex;flex-wrap:wrap;justify-content:center;align-content:center;gap:2.2vh;flex:1}
-#tiles .tile{width:calc((100% - 6 * 2vh) / 7)}
-#tiles{gap:2vh}
+#tiles .tile{width:calc((100% - 3 * 2.6vh) / 4)}
+#tiles[data-p="1"] .tile{width:calc((100% - 2 * 2.6vh) / 3.4)}
+#tiles[data-p="0"] .tile.internal,#tiles[data-p="1"] .tile:not(.internal){display:none}
+#tiles .tile .img{height:11.5vh}
+#portal h1{font-size:4.6vh}
+#tiles .tile .b{padding:1.3vh 2vh 1.6vh}
+#ptabs{display:flex;justify-content:center;gap:1.6vw;margin:0 0 2vh}
+#ptabs button{position:relative;border:0;border-radius:1.4vh;padding:1.1vh 3.4vw;font:800 2.9vh var(--head);text-transform:uppercase;letter-spacing:.04em;cursor:pointer;background:#fff;color:var(--ink);box-shadow:inset 0 0 0 .3vh #d9e2d6}
+#ptabs button.on{background:var(--ink);color:#fff;box-shadow:0 .8vh 2vh rgba(31,61,35,.25)}
+#ptabs button small{display:block;font:600 1.8vh var(--body);text-transform:none;letter-spacing:0;opacity:.75;margin-top:.3vh}
+#ptabs .tabn{position:absolute;top:-1.4vh;right:-1.4vh;min-width:4.6vh;height:4.6vh;padding:0 1.2vh;border-radius:99px;background:#d93a2b;color:#fff;font:800 2.8vh/4.6vh var(--head);box-shadow:0 0 0 .4vh #fff;display:none}
+#tiles{gap:2.6vh}
 .tile{position:relative;display:flex;flex-direction:column;text-decoration:none;color:var(--ink);background:#fff;border:1px solid #e3e6ea;border-radius:1.4vh;overflow:hidden;box-shadow:0 .6vh 1.6vh rgba(31,61,35,.08);transition:transform .15s,box-shadow .15s;cursor:pointer}
 .tile:hover{transform:translateY(-.5vh);box-shadow:0 1.4vh 3vh rgba(31,61,35,.18)}
 .tile .img{height:12.5vh;background:var(--ink-2) center/cover no-repeat}
@@ -221,8 +231,9 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 
 <div id="portal">
   <h1>Weby a aplikace FIMAS</h1>
-  <div class="sub">Vyberte, co chcete otevřít. Z webu nebo katalogu se vrátíte žlutými tlačítky <b>← Zpět</b> a <b>Rozcestník</b> vpravo dole. Po nečinnosti se obrazovka sama vrátí do prezentace.</div>
-  <div id="tiles"></div>
+  <div class="sub">Vyberte, co chcete otevřít. Zpět se vrátíte žlutými tlačítky <b>← Zpět</b> a <b>Rozcestník</b> vpravo dole.</div>
+  <div id="ptabs"><button data-p="0" class="on">🌐 Weby a e-shopy<small>pro zákazníky i pro nás</small></button><button data-p="1">🔒 Interní<small>katalogy · SkladNote · ceník</small><span class="tabn" id="tabN"></span></button></div>
+  <div id="tiles" data-p="0"></div>
   <div id="pfoot"><button id="back">◀ Zpět na prezentaci</button>
     <div id="radio"><div class="rl">📻 Rock Rádio<small id="rStav">…</small></div>
       <button data-r="onoff" id="rOnOff">Zapnout</button><button data-r="mute" id="rMute">Ztlumit</button>
@@ -487,6 +498,7 @@ loadOzn(); setInterval(loadOzn,CONFIG.hlaseniMinutes*60000);
 /* SkladNote – „notifikace“: co zapíše nebo změní správce, ukáže se červeně, dokud kluci neotevřou Přehled */
 function showSnote(n){
   $("#snote").style.display = n>0 ? "flex" : "none"; $("#snoteN").textContent = n;
+  const tn=$("#tabN"); tn.style.display = n>0 ? "block" : "none"; tn.textContent = n;
   const i = LINKS.findIndex(l=>l.icon==="note"), t = document.querySelector(`#tiles .tile[data-i="${i}"]`); if(!t) return;
   let b = t.querySelector(".notif");
   const h=$("#hintN"); h.style.display = n>0 ? "inline-block" : "none"; h.textContent = "SkladNote: " + n;
@@ -524,9 +536,18 @@ $("#tiles").innerHTML = LINKS.map((l,i)=>`<a class="tile${l.internal?" internal"
   <div class="b"><div class="t">${l.t}</div><div class="d">${l.d}</div><div class="u">${l.internal?"jen pro zaměstnance":l.u.replace(/^https?:\/\/(www\.)?/,"")}</div></div></a>`).join("");
 
 let lastAct=Date.now();
-function openPortal(){ if(mode==="portal")return; mode="portal"; clearTimeout(timer); $("#portal").classList.add("on"); ["#hint","#dots","#prog","#tiraz"].forEach(s=>$(s).style.display="none"); }
+/* rozcestník na dvou listech: 0 = weby a e-shopy, 1 = interní; přepíná se záložkami nebo tažením prstem */
+function setPage(p){ p=p?1:0; $("#tiles").dataset.p=p; document.querySelectorAll("#ptabs button").forEach(b=>b.classList.toggle("on",+b.dataset.p===p)); try{sessionStorage.setItem("fimasPage",p);}catch(e){} }
+$("#ptabs").addEventListener("click",e=>{ const b=e.target.closest("button[data-p]"); if(!b) return; e.stopPropagation(); setPage(+b.dataset.p); });
+{ let x0=null; const t=$("#tiles");
+  t.addEventListener("pointerdown",e=>{x0=e.clientX;});
+  t.addEventListener("pointerup",e=>{ if(x0===null) return; const dx=e.clientX-x0; x0=null; if(Math.abs(dx)>innerWidth*0.12){ setPage(dx<0?1:0); t.swipe=Date.now(); } });
+  t.addEventListener("click",e=>{ if(Date.now()-(t.swipe||0)<400){ e.preventDefault(); e.stopPropagation(); } },true);
+}
+function openPortal(back){ setPage(back ? +(sessionStorage.getItem("fimasPage")||0) : 0);
+  if(mode==="portal")return; mode="portal"; clearTimeout(timer); $("#portal").classList.add("on"); ["#hint","#dots","#prog","#tiraz"].forEach(s=>$(s).style.display="none"); }
 // návrat z webu tlačítkem Zpět/Rozcestník (historie prohlížeče) → rovnou rozcestník
-window.addEventListener("pageshow",e=>{ const n=(performance.getEntriesByType("navigation")[0]||{}).type; if(e.persisted||n==="back_forward") openPortal(); });
+window.addEventListener("pageshow",e=>{ const n=(performance.getEntriesByType("navigation")[0]||{}).type; if(e.persisted||n==="back_forward") openPortal(true); });
 function closePortal(){ mode="loop"; $("#portal").classList.remove("on"); $("#pin").classList.remove("on"); ["#hint","#dots","#prog","#tiraz"].forEach(s=>$(s).style.display=""); show(0); }
 $("#back").addEventListener("click",e=>{e.stopPropagation();closePortal();});
 
