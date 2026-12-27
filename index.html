@@ -339,7 +339,7 @@ footer button{border:0;background:none;color:var(--g);cursor:pointer;padding:0;f
       </div>
       <div class="step">
         <h3><i>2</i> Export e-shopu vseproagro.cz</h3>
-        <p>Export se stahuje automaticky z e-shopu vseproagro.cz: po přihlášení admina, pokud je poslední stažení starší než 20 hodin. Položky se spárují podle skladového čísla a dostanou fotku a odkaz na e-shop.</p>
+        <p>Z e-shopu vseproagro.cz se automaticky stahuje export e-shopu a – jakmile je e-shop vystaví – i soubory skladu a prodejů. Stahuje se po přihlášení admina, pokud je poslední stažení starší než 20 hodin; publikuje se jen při změně. Položky se spárují podle skladového čísla a dostanou fotku a odkaz na e-shop.</p>
         <div id="esBox" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px">
           <div style="font-size:13px;margin-bottom:8px"><b>Automatické stahování</b> <span id="esState" style="color:var(--mut)"></span></div>
           <div class="frm">
@@ -420,7 +420,7 @@ footer button{border:0;background:none;color:var(--g);cursor:pointer;padding:0;f
 "use strict";
 /* zachytit čistou šablonu pro export (před jakoukoli změnou DOM) */
 const PRISTINE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const APP_NAME='Smart shop', APP_VERSION='1.0.35';
+const APP_NAME='Smart shop', APP_VERSION='1.0.36';
 document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VERSION);
 const ESHOP='https://obchod.fimas.cz/', ESHOP_IMG='https://obchod.fimas.cz/fotky7833/fotos/';
 const LS_KEY='fimas_cenik_key_v3', LS_LOCAL='fimas_cenik_local_v3', LS_LOCADM='fimas_cenik_locadm_v3', LS_LOCSALES='fimas_cenik_locsales_v3', LS_VIEW='fimas_cenik_view';
@@ -938,53 +938,53 @@ function importSales(text,name){
 async function saveLocal(){
   try{ const v=await sealJson(DB,S.dek,true); return lsSet(LS_LOCAL,JSON.stringify(v)); }catch(e){ return false; }
 }
+/* Zpracuje soubor skladu / prodejů / e-shopu (ruční nahrání i automatické stažení). Vrací {cls,html}. Nepublikuje. */
+async function applyFile(kind,text,name,lastMod){
+  if(kind==='sales'){
+    const sres=importSales(text,name);
+    if(!S.pk){ const raw=crypto.getRandomValues(new Uint8Array(32)); S.p=b64e(raw); S.pk=await rawKey(raw); }
+    SALES={src:sres.src,date:sres.date,label:sres.label,map:sres.map};
+    DB={...DB,cat:sres.cat,catSrc:sres.src,catLabel:sres.label,date:new Date().toISOString()};
+    prepare(DB); doSearch(); await saveLocal();
+    try{ lsSet(LS_LOCSALES,JSON.stringify(await sealJson(SALES,S.pk,true))); }catch(e){}
+    const inv=new Set(DB.rows.map(r=>r[0])); const notInv=Object.keys(sres.map).filter(k=>!inv.has(k)).length;
+    return {cls:'ok',html:`Prodeje ${esc(sres.label)}: <b>${n0(sres.items)}</b> ${plural(sres.items)} z ${n0(sres.used)} řádků`+(sres.skipped?`, ${n0(sres.skipped)} řádků mimo období vynecháno`:'')+(notInv?`. ${n0(notInv)} prodaných položek není v inventurním seznamu (nulový stav) – doplněny jako „Není skladem“.`:'.')};
+  }
+  if(kind==='inv'){
+    const r=importInv(text,name);
+    // chybí-li v exportu sloupec pomocného označení, převezmou se hodnoty z dosavadních dat (a u Označení 1 i z prodejů)
+    let carried=[];
+    if(!r.hasOrz||!r.hasOzn){
+      if(DB.split) return {cls:'err',html:'Export nemá sloupec '+(!r.hasOzn?'nazev_ozn1':'nazev_orz')+' a vy nemáte přístup k pomocným označením – nahrajte ho jako admin.',fail:true};
+      const old=new Map(DB.rows.map(x=>[x[0],x]));
+      for(const x of r.rows){ const o=old.get(x[0]);
+        if(!r.hasOrz&&o) x[1]=o[1];
+        if(!r.hasOzn) x[2]=(o&&o[2])||(DB.cat&&DB.cat[x[0]]&&DB.cat[x[0]][1])||''; }
+      if(!r.hasOrz) carried.push('nazev_orz'); if(!r.hasOzn) carried.push('nazev_ozn1');
+    }
+    DB={...DB,rows:r.rows,src:r.src,hist:r.hist,date:new Date().toISOString(),invDate:new Date(lastMod||Date.now()).toISOString()};
+    prepare(DB); doSearch();
+    return {cls:'ok',html:`Načteno <b>${n0(r.rows.length)}</b> položek, zobrazeno ${n0(ITEMS.length)}.`+
+      (r.hasName?' Sloupec s názvem nalezen.':' <br>Soubor nemá sloupec <code>nazev</code> – názvy se doplní jen z e-shopu.')+
+      (r.hist?' Historie prodeje nalezena, pravidlo 2 let aktivní.':'')+
+      (carried.length?` <br>Export nemá sloupec <code>${carried.join('</code>, <code>')}</code> – hodnoty převzaty z předchozích dat.`:''),rows:r.rows.length};
+  }
+  const es=importEshop(text,name);
+  DB={...DB,eshop:es,esSrc:name,esDate:new Date().toISOString(),esAuto:false,date:new Date().toISOString()};
+  prepare(DB); doSearch();
+  return {cls:'ok',html:`Načteno <b>${n0(es.length)}</b> produktů e-shopu, spárováno <b>${n0(ITEMS.filter(i=>i.es).length)}</b> skladových položek.`};
+}
 function handle(kind,file){
   if(!file) return;
   const msg=$(kind==='inv'?'msgInv':kind==='sales'?'msgSales':'msgEs');
   const rd=new FileReader();
   rd.onload=async()=>{
     try{
-      const text=decode(rd.result);
-      if(kind==='sales'){
-        const sres=importSales(text,file.name);
-        if(!S.pk){ const raw=crypto.getRandomValues(new Uint8Array(32)); S.p=b64e(raw); S.pk=await rawKey(raw); }
-        SALES={src:sres.src,date:sres.date,label:sres.label,map:sres.map};
-        DB={...DB,cat:sres.cat,catSrc:sres.src,catLabel:sres.label,date:new Date().toISOString()};
-        prepare(DB); doSearch(); await saveLocal();
-        try{ lsSet(LS_LOCSALES,JSON.stringify(await sealJson(SALES,S.pk,true))); }catch(e){}
-        const inv=new Set(DB.rows.map(r=>r[0])); const notInv=Object.keys(sres.map).filter(k=>!inv.has(k)).length;
-        msg.className='msg ok';
-        msg.innerHTML=`Prodeje ${esc(sres.label)}: <b>${n0(sres.items)}</b> ${plural(sres.items)} z ${n0(sres.used)} řádků`+(sres.skipped?`, ${n0(sres.skipped)} řádků mimo období vynecháno`:'')+(notInv?`. ${n0(notInv)} prodaných položek není v inventurním seznamu (nulový stav) – doplněny jako „Není skladem“.`:'.');
-      } else if(kind==='inv'){
-        const r=importInv(text,file.name);
-        // chybí-li v exportu sloupec pomocného označení, převezmou se hodnoty z dosavadních dat (a u Označení 1 i z prodejů)
-        let carried=[];
-        if(!r.hasOrz||!r.hasOzn){
-          if(DB.split){ msg.className='msg err'; msg.textContent='Export nemá sloupec '+(!r.hasOzn?'nazev_ozn1':'nazev_orz')+' a vy nemáte přístup k pomocným označením – nahrajte ho jako admin.'; return; }
-          const old=new Map(DB.rows.map(x=>[x[0],x]));
-          for(const x of r.rows){ const o=old.get(x[0]);
-            if(!r.hasOrz&&o) x[1]=o[1];
-            if(!r.hasOzn) x[2]=(o&&o[2])||(DB.cat&&DB.cat[x[0]]&&DB.cat[x[0]][1])||''; }
-          if(!r.hasOrz) carried.push('nazev_orz'); if(!r.hasOzn) carried.push('nazev_ozn1');
-        }
-        DB={...DB,rows:r.rows,src:r.src,hist:r.hist,date:new Date().toISOString(),invDate:new Date(file.lastModified||Date.now()).toISOString()};
-        prepare(DB); doSearch();
-        msg.className='msg ok';
-        msg.innerHTML=`Načteno <b>${n0(r.rows.length)}</b> položek, zobrazeno ${n0(ITEMS.length)}.`+
-          (r.hasName?' Sloupec s názvem nalezen.':' <br>Soubor nemá sloupec <code>nazev</code> – názvy se doplní jen z e-shopu.')+
-          (r.hist?' Historie prodeje nalezena, pravidlo 2 let aktivní.':'')+
-          (carried.length?` <br>Export nemá sloupec <code>${carried.join('</code>, <code>')}</code> – hodnoty převzaty z předchozích dat.`:'');
-      } else {
-        const es=importEshop(text,file.name);
-        DB={...DB,eshop:es,esSrc:file.name,esDate:new Date().toISOString(),esAuto:false,date:new Date().toISOString()};
-        prepare(DB); doSearch();
-        const m=ITEMS.filter(i=>i.es).length;
-        msg.className='msg ok';
-        msg.innerHTML=`Načteno <b>${n0(es.length)}</b> produktů e-shopu, spárováno <b>${n0(m)}</b> skladových položek.`;
-      }
+      const res=await applyFile(kind,decode(rd.result),file.name,file.lastModified);
+      msg.className='msg '+res.cls; msg.innerHTML=res.html; if(res.fail) return;
       const ok=kind==='sales'?true:await saveLocal();
       if(!ok) msg.innerHTML+=' <br>Data se nepodařilo uložit v prohlížeči – publikujte je hned na web.';
-      setDirty(true);
+      setDirty(true); renderEs();
       if(GH&&GH.token&&GH.auto!==false){ msg.innerHTML+=' <br>Publikuji na web…'; const okp=await publish(true); msg.innerHTML=msg.innerHTML.replace(' <br>Publikuji na web…', okp?' <br><b>Publikováno na web.</b>':' <br>Automatická publikace selhala – viz krok 4.'); }
       else toast('Databáze aktualizována');
     }catch(err){ msg.className='msg err'; msg.textContent='Chyba: '+err.message; }
@@ -1130,8 +1130,11 @@ function renderEs(){
   $('esState').textContent=ESC&&ESC.key?'· zapnuto':'· vypnuto – vložte přístupový klíč';
   $('btnEsNow').disabled=!(ESC&&ESC.key)||ES_BUSY;
   const es=(DB&&DB.eshop)||[], m=ITEMS.filter(i=>i.es).length, l=esLast();
-  $('esStat').innerHTML=es.length?`Data e-shopu: <b>${esc(DB.esSrc||'export')}</b>`+(DB.esDate?` · ${new Date(DB.esDate).toLocaleString('cs-CZ')}`:'')+` · ${n0(es.length)} dílů · spárováno ${n0(m)} skladových položek`+
-    (l&&DB.esAuto?`<br>Poslední kontrola e-shopu: ${new Date(l).toLocaleString('cs-CZ')}`:''):'Data e-shopu zatím nejsou nahrána.';
+  const fh=(DB&&DB.feedHash)||{};
+  const inv=DB&&DB.src?`Sklad: <b>${esc(DB.src)}</b>${DB.invDate?' ('+new Date(DB.invDate).toLocaleString('cs-CZ')+')':''}${fh.sklad?' · z e-shopu':' · ručně'}<br>`:'';
+  const sal=DB&&DB.catSrc?`Prodeje: <b>${esc(DB.catSrc)}</b> ${esc(DB.catLabel||'')}${fh.prodeje?' · z e-shopu':' · ručně'}<br>`:'';
+  $('esStat').innerHTML=inv+sal+(es.length?`E-shop: <b>${esc(DB.esSrc||'export')}</b>`+(DB.esDate?` · ${new Date(DB.esDate).toLocaleString('cs-CZ')}`:'')+` · ${n0(es.length)} dílů · spárováno ${n0(m)} skladových položek`+
+    (l&&DB.esAuto?`<br>Poslední kontrola e-shopu: ${new Date(l).toLocaleString('cs-CZ')}`:''):'E-shop: data zatím nejsou nahrána.');
 }
 async function esSaveKey(){
   const msg=$('msgEsAuto'), k=$('esKey').value.trim();
@@ -1146,42 +1149,70 @@ async function esSaveKey(){
   renderEs();
 }
 async function esAuto(){ if(S&&S.r==='admin'&&ESC&&ESC.key&&Date.now()-esLast()>ES_MAXAGE) await esFetch(true); }
-/* vrací {ok, changed, published, auth}; auth = e-shop odmítl klíč */
+/* Stáhne z vseproagro.cz sklad, prodeje a export e-shopu; zpracuje jen změněné, pak jednou publikuje.
+   Vrací {ok, changed, published, auth}; auth = e-shop odmítl klíč. */
+async function feedGet(which){
+  let r;
+  try{ r=await fetch(ES_FEED+(which?'?soubor='+which:''),{headers:{'Authorization':'Bearer '+ESC.key},cache:'no-store'}); }
+  catch(e){ throw new Error('e-shop neodpovídá (výpadek připojení nebo serveru), zkuste to později'); }
+  if(r.status===404&&which) return null;                       // soubor zatím e-shop nevystavuje
+  if(!r.ok){
+    const j=await r.json().catch(()=>({}));
+    if(r.status===401){ const e=new Error('e-shop odmítl přístupový klíč (neplatný nebo chybí) – vložte správný klíč'); e.auth=true; throw e; }
+    if(r.status===502) throw new Error('e-shop se teď nepodařilo načíst, zkuste to později');
+    throw new Error('e-shop odpověděl chybou '+r.status+(j.error?': '+j.error:''));
+  }
+  return {text:decode(await r.arrayBuffer()),name:r.headers.get('X-File-Name')||'',lm:Date.parse(r.headers.get('Last-Modified')||'')||0};
+}
 async function esFetch(auto,fromSave){
   const msg=$('msgEsAuto');
   if(!ESC||!ESC.key){ msg.className='msg err'; msg.textContent='Nejdřív vložte přístupový klíč e-shopu.'; return {}; }
   if(ES_BUSY) return {}; ES_BUSY=true; renderEs();
-  const say=(cls,h)=>{ msg.className='msg '+cls; msg.innerHTML=h; if(auto&&cls==='err') toast('E-shop se nepodařilo stáhnout – viz Správa dat, krok 2'); };
-  let AUTHERR=false;
-  say('info','Stahuji export z e-shopu vseproagro.cz…');
+  const say=(cls,h)=>{ msg.className='msg '+cls; msg.innerHTML=h; };
+  const parts=[]; let changed=false, bad=false, auth=false;
+  say('info','Stahuji data z e-shopu vseproagro.cz…');
   try{
-    let r;
-    try{ r=await fetch(ES_FEED,{headers:{'Authorization':'Bearer '+ESC.key},cache:'no-store'}); }
-    catch(e){ throw new Error('E-shop neodpovídá (výpadek připojení nebo serveru). Zkuste to později.'); }
-    if(!r.ok){
-      const j=await r.json().catch(()=>({}));
-      if(r.status===401){ AUTHERR=true; throw new Error('E-shop odmítl přístupový klíč (neplatný nebo chybí). Vložte správný klíč.'); }
-      if(r.status===502) throw new Error('E-shop se teď nepodařilo načíst. Zkuste to později.');
-      throw new Error('E-shop odpověděl chybou '+r.status+(j.error?': '+j.error:'')+'.');
+    const FH={...(DB.feedHash||{})};
+    for(const [which,kind,lbl,min] of [['sklad','inv','Sklad',1000],['prodeje','sales','Prodeje',1]]){
+      try{
+        const f=await feedGet(which);
+        if(!f){ parts.push(`${lbl}: e-shop ho zatím nevystavuje – nahrávejte ručně (krok ${kind==='inv'?'1':'P'})`); continue; }
+        const h=await sha(f.text);
+        if(FH[which]===h){ parts.push(`${lbl}: beze změny`); continue; }
+        if(kind==='inv'){ const n=importInv(f.text,'x').rows.length; if(n<min) throw new Error(`přišlo jen ${n0(n)} položek, soubor je asi neúplný`); }
+        const res=await applyFile(kind,f.text,f.name||(which+'.csv'),f.lm);
+        if(res.fail) throw new Error(res.html);
+        FH[which]=h; DB={...DB,feedHash:{...FH}}; changed=true;
+        parts.push(`${lbl}${f.name?' ('+esc(f.name)+')':''}: ${res.html}`);
+      }catch(e){ if(e.auth) throw e; bad=true; parts.push(`${lbl}: <b>chyba</b> – ${esc(e.message)}. Zůstávají předchozí data.`); }
     }
-    const text=decode(await r.arrayBuffer());
-    let es; try{ es=importEshop(text,'vseproagro.cz'); }catch(e){ throw new Error('Export se nepodařilo přečíst: '+e.message); }
-    if(es.length<ES_MIN) throw new Error(`Přišlo jen ${n0(es.length)} dílů (méně než ${n0(ES_MIN)}), export je asi neúplný.`);
-    const now=new Date().toISOString(); lsSet(LS_ESLAST,now);
-    if(JSON.stringify(es)===JSON.stringify(DB.eshop||[])&&DB.esAuto){
-      say('ok',`Staženo ${n0(es.length)} dílů – oproti minule beze změny, publikace není potřeba.`); return {ok:true};
+    try{
+      const f=await feedGet('');
+      let es; try{ es=importEshop(f.text,'vseproagro.cz'); }catch(e){ throw new Error('export se nepodařilo přečíst: '+e.message); }
+      if(es.length<ES_MIN) throw new Error(`přišlo jen ${n0(es.length)} dílů (méně než ${n0(ES_MIN)}), export je asi neúplný`);
+      if(JSON.stringify(es)===JSON.stringify(DB.eshop||[])&&DB.esAuto) parts.push(`E-shop: ${n0(es.length)} dílů, beze změny`);
+      else{
+        const now=new Date().toISOString();
+        DB={...DB,eshop:es,esSrc:'vseproagro.cz',esDate:now,esAuto:true,date:now}; prepare(DB); doSearch(); changed=true;
+        parts.push(`E-shop: <b>${n0(es.length)}</b> dílů, spárováno <b>${n0(ITEMS.filter(i=>i.es).length)}</b> skladových položek`);
+      }
+    }catch(e){ if(e.auth) throw e; bad=true; parts.push(`E-shop: <b>chyba</b> – ${esc(e.message)}. Zůstávají předchozí data e-shopu.`); }
+    lsSet(LS_ESLAST,new Date().toISOString());
+    let h=parts.join('<br>');
+    if(!changed){ say(bad?'err':'ok',h+'<br>Oproti minule beze změny, publikace není potřeba.'); if(auto&&bad) toast('Stažení z e-shopu se nepovedlo – viz Správa dat, krok 2'); return {ok:!bad}; }
+    const okl=await saveLocal(); setDirty(true); renderEs();
+    if(!okl) h+='<br>Data se nepodařilo uložit v prohlížeči – publikujte je hned na web.';
+    if(GH&&GH.token&&GH.auto!==false){
+      say(bad?'err':'ok',h+'<br>Publikuji na web…'); const okp=await publish(true);
+      say(bad||!okp?'err':'ok',h+(okp?'<br><b>Publikováno na web.</b>':'<br>Automatická publikace selhala – viz krok 4.'));
+      if(auto) toast(okp?'Data z e-shopu aktualizována a publikována':'Publikace dat z e-shopu selhala');
+      return {ok:true,changed:true,published:okp};
     }
-    DB={...DB,eshop:es,esSrc:'vseproagro.cz',esDate:now,esAuto:true,date:now};
-    prepare(DB); doSearch(); const okl=await saveLocal(); setDirty(true); renderEs();
-    const m=ITEMS.filter(i=>i.es).length;
-    let h=`Staženo <b>${n0(es.length)}</b> dílů z e-shopu vseproagro.cz, spárováno <b>${n0(m)}</b> skladových položek.`;
-    if(!okl) h+=' <br>Data se nepodařilo uložit v prohlížeči – publikujte je hned na web.';
-    say('ok',h); renderEs();
-    if(GH&&GH.token&&GH.auto!==false){ say('ok',h+' <br>Publikuji na web…'); const okp=await publish(true); say(okp?'ok':'err',h+(okp?' <br><b>Publikováno na web.</b>':' <br>Automatická publikace selhala – viz krok 4.')); return {ok:true,changed:true,published:okp}; }
-    else if(!fromSave) toast('E-shop aktualizován – publikujte na web');
+    say(bad?'err':'ok',h); if(!fromSave) toast('Data z e-shopu aktualizována – publikujte na web');
     return {ok:true,changed:true};
   }catch(err){
-    say('err','Stažení z e-shopu selhalo: '+esc(err.message)+' Zůstávají předchozí data e-shopu.'); return {auth:AUTHERR};
+    auth=!!err.auth; say('err','Stažení z e-shopu selhalo: '+esc(err.message)+'. Zůstávají předchozí data.');
+    if(auto) toast('Stažení z e-shopu selhalo – viz Správa dat, krok 2'); return {auth};
   }finally{ ES_BUSY=false; renderEs(); }
 }
 
