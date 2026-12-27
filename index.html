@@ -338,8 +338,19 @@ footer button{border:0;background:none;color:var(--g);cursor:pointer;padding:0;f
         <div class="msg" id="msgInv"></div>
       </div>
       <div class="step">
-        <h3><i>2</i> Export e-shopu obchod.fimas.cz</h3>
-        <p>CSV export produktů z Webarealu (kód, název, URL, obrázek) nebo XML feed Heureka / Google. Položky se spárují podle kódu a dostanou název, fotku a odkaz.</p>
+        <h3><i>2</i> Export e-shopu vseproagro.cz</h3>
+        <p>Export se stahuje automaticky z e-shopu vseproagro.cz: po přihlášení admina, pokud je poslední stažení starší než 20 hodin. Položky se spárují podle skladového čísla a dostanou fotku a odkaz na e-shop.</p>
+        <div id="esBox" style="border:1px solid var(--line);border-radius:10px;padding:10px;margin-bottom:10px">
+          <div style="font-size:13px;margin-bottom:8px"><b>Automatické stahování</b> <span id="esState" style="color:var(--mut)"></span></div>
+          <div class="frm">
+            <input type="password" id="esKey" placeholder="Přístupový klíč e-shopu" autocomplete="off" spellcheck="false" style="min-width:220px">
+            <button class="btn" type="button" onclick="esSaveKey()">Uložit a stáhnout</button>
+            <button class="btn" type="button" id="btnEsNow" onclick="esFetch(false)" style="background:#fff;color:var(--g);border:1.5px solid var(--g)">Stáhnout teď</button>
+          </div>
+          <div id="esStat" style="font-size:12px;color:var(--mut);margin-top:8px"></div>
+          <div class="msg" id="msgEsAuto"></div>
+        </div>
+        <p style="font-size:12px;margin-bottom:6px">Záloha: ruční nahrání exportu (CSV vseproagro.cz, CSV z Webarealu nebo XML feed Heureka / Google).</p>
         <label class="drop" data-kind="es"><input type="file" accept=".csv,.xml,text/csv,text/xml,application/xml,text/plain" hidden=""><b>Vybrat nebo přetáhnout export e-shopu</b></label>
         <div class="msg" id="msgEs"></div>
       </div>
@@ -409,7 +420,7 @@ footer button{border:0;background:none;color:var(--g);cursor:pointer;padding:0;f
 "use strict";
 /* zachytit čistou šablonu pro export (před jakoukoli změnou DOM) */
 const PRISTINE = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
-const APP_NAME='Smart shop', APP_VERSION='1.0.34';
+const APP_NAME='Smart shop', APP_VERSION='1.0.35';
 document.querySelectorAll('.appver').forEach(e=>e.textContent=APP_VERSION);
 const ESHOP='https://obchod.fimas.cz/', ESHOP_IMG='https://obchod.fimas.cz/fotky7833/fotos/';
 const LS_KEY='fimas_cenik_key_v3', LS_LOCAL='fimas_cenik_local_v3', LS_LOCADM='fimas_cenik_locadm_v3', LS_LOCSALES='fimas_cenik_locsales_v3', LS_VIEW='fimas_cenik_view';
@@ -485,9 +496,9 @@ async function startSession(sess){
   USERS=null; DIRTY=false;
   if(sess.r==='admin'){
     const adm=await unsealJson(VAULT.adm,sess.adk,false);
-    USERS=adm.users; GH=adm.gh||null; ROTATE=false;
+    USERS=adm.users; GH=adm.gh||null; ESC=adm.es||null; ROTATE=false;
     const la=lsGet(LS_LOCADM);
-    if(la){ try{ const l=await unsealJson(JSON.parse(la),sess.adk,false); if((l.date||'')>(VAULT.date||'')){USERS=l.users;GH=l.gh||GH;ROTATE=!!l.rot;DIRTY=true} else lsDel(LS_LOCADM);}catch(e){lsDel(LS_LOCADM)} }
+    if(la){ try{ const l=await unsealJson(JSON.parse(la),sess.adk,false); if((l.date||'')>(VAULT.date||'')){USERS=l.users;GH=l.gh||GH;ESC=l.es||ESC;ROTATE=!!l.rot;DIRTY=true} else lsDel(LS_LOCADM);}catch(e){lsDel(LS_LOCADM)} }
   }
   SALES=null;
   if(sess.pk){
@@ -501,6 +512,7 @@ async function startSession(sess){
   $('btnAdmin').classList.toggle('hide',sess.r!=='admin');
   $('login').classList.add('hide'); $('app').classList.remove('hide');
   prepare(db); doSearch(); $('q').focus();
+  if(sess.r==='admin') setTimeout(()=>esAuto(),300);
 }
 /* Obálka uživatele se otevírá vždy z právě publikovaného souboru, takže zapamatované přihlášení
    dostane aktuální oprávnění. Klíč z hesla platí, dokud se uživateli nezmění heslo (nová sůl). */
@@ -877,11 +889,12 @@ function importEshop(text,name){
     const iName=find(/^nazev_vyrobku$/,/^nazev$/,/^nazev_produktu$/,/^nazev_zbozi$/,/^name$/,/^productname$/,/^title$/,/nazev/);
     const iUrl=find(/^url$/,/^odkaz$/,/^link$/,/url/);
     const iImg=find(/^obrazek_\(puvodni_velikost\)$/,/^obrazek$/,/^foto$/,/^imgurl$/,/^image$/,/^image_link$/,/obrazek/,/foto/,/img/,/image/);
-    const iId=find(/^id$/), iHide=find(/nezobrazovat_v_eshopu/), iPrice=find(/^nase_cena$/,/^cena$/,/^cena_bez_dph$/,/^price$/);
+    const iId=find(/^id$/), iHide=find(/nezobrazovat_v_eshopu/), iVis=find(/^viditelny$/), iPrice=find(/^nase_cena$/,/^cena$/,/^cena_bez_dph$/,/^price$/);
     if(iCode<0) throw new Error('V exportu chybí sloupec s kódem produktu. Nalezené: '+rows[0].join(', '));
     for(let k=1;k<rows.length;k++){
       const r=rows[k];
       if(iHide>=0 && String(r[iHide]).trim()==='1') continue;
+      if(iVis>=0 && String(r[iVis]).trim()==='0') continue;   // skrytý díl na e-shopu
       const codes=[r[iCode],iCode2>=0?r[iCode2]:''].filter(x=>x&&x.trim()).join(',');
       if(!codes) continue;
       const nm=iName>=0?(r[iName]||'').trim():'';
@@ -963,7 +976,7 @@ function handle(kind,file){
           (carried.length?` <br>Export nemá sloupec <code>${carried.join('</code>, <code>')}</code> – hodnoty převzaty z předchozích dat.`:'');
       } else {
         const es=importEshop(text,file.name);
-        DB={...DB,eshop:es,esSrc:file.name,date:new Date().toISOString()};
+        DB={...DB,eshop:es,esSrc:file.name,esDate:new Date().toISOString(),esAuto:false,date:new Date().toISOString()};
         prepare(DB); doSearch();
         const m=ITEMS.filter(i=>i.es).length;
         msg.className='msg ok';
@@ -987,7 +1000,7 @@ document.querySelectorAll('.drop').forEach(dr=>{
 });
 document.addEventListener('dragover',e=>e.preventDefault());
 document.addEventListener('drop',e=>e.preventDefault());
-function openAdmin(){ if(!S||S.r!=='admin') return; ['msgInv','msgEs','msgSales','msgExp','msgUsr'].forEach(i=>$(i).className='msg'); renderUsers(); renderGh(); $('dirty').classList.toggle('hide',!DIRTY); $('ovA').classList.add('show'); }
+function openAdmin(){ if(!S||S.r!=='admin') return; ['msgInv','msgEs','msgSales','msgExp','msgUsr'].forEach(i=>$(i).className='msg'); renderUsers(); renderGh(); renderEs(); $('dirty').classList.toggle('hide',!DIRTY); $('ovA').classList.add('show'); }
 
 /* ================= UŽIVATELÉ ================= */
 function genPw(){
@@ -995,7 +1008,7 @@ function genPw(){
   let s=''; r.forEach((v,i)=>{ s+=a[v%a.length]; if(i===3||i===7) s+='-'; }); return s;
 }
 function setDirty(v){ DIRTY=v; $('dirty').classList.toggle('hide',!v); }
-async function saveUsersLocal(){ try{ lsSet(LS_LOCADM,JSON.stringify(await sealJson({date:new Date().toISOString(),users:USERS,gh:GH,rot:ROTATE},S.adk,false))); }catch(e){} }
+async function saveUsersLocal(){ try{ lsSet(LS_LOCADM,JSON.stringify(await sealJson({date:new Date().toISOString(),users:USERS,gh:GH,es:ESC,rot:ROTATE},S.adk,false))); }catch(e){} }
 function renderUsers(){
   if(!USERS) return;
   const admins=USERS.filter(u=>u.r==='admin').length;
@@ -1051,7 +1064,7 @@ async function delUser(i){
   const u=USERS[i]; USERS.splice(i,1); ROTATE=true; await saveUsersLocal(); setDirty(true); renderUsers();
   $('msgUsr').className='msg ok'; $('msgUsr').innerHTML=`Uživatel <b>${esc(u.n)}</b> odebrán. Přístup ztratí po publikování na web.`;
 }
-async function resetLocal(){ lsDel(LS_LOCAL); lsDel(LS_LOCADM); lsDel(LS_LOCSALES); SALES=null; if(S.pk&&VAULT.prro){ try{ SALES=await unsealJson(VAULT.prro,S.pk,true); }catch(e){} } { const adm=await unsealJson(VAULT.adm,S.adk,false); USERS=adm.users; GH=adm.gh||null; ROTATE=false; renderGh(); } setDirty(false); renderUsers(); const base=await mergeFields(await unsealJson(VAULT.data,S.dek,true),S); prepare(base); doSearch(); toast('Vrácena data z webu'); closeOv(); }
+async function resetLocal(){ lsDel(LS_LOCAL); lsDel(LS_LOCADM); lsDel(LS_LOCSALES); SALES=null; if(S.pk&&VAULT.prro){ try{ SALES=await unsealJson(VAULT.prro,S.pk,true); }catch(e){} } { const adm=await unsealJson(VAULT.adm,S.adk,false); USERS=adm.users; GH=adm.gh||null; ESC=adm.es||null; ROTATE=false; renderGh(); renderEs(); } setDirty(false); renderUsers(); const base=await mergeFields(await unsealJson(VAULT.data,S.dek,true),S); prepare(base); doSearch(); toast('Vrácena data z webu'); closeOv(); }
 
 /* ================= EXPORT ================= */
 async function buildVault(db,users,iter,rotate){
@@ -1081,7 +1094,7 @@ async function buildVault(db,users,iter,rotate){
     out.users.push({h:hh,s:b64e(salt),iv:s.iv,ct:s.ct});
   }
   out.users.sort((a,b)=>a.h<b.h?-1:1);
-  out.adm=await sealJson({users,gh:GH},adk,false);
+  out.adm=await sealJson({users,gh:GH,es:ESC},adk,false);
   return {vault:out,d:b64e(dekRaw),a:b64e(adkRaw),p:b64e(pkRaw),k:Object.fromEntries(Object.entries(fRaw).map(([f,r])=>[f,b64e(r)]))};
 }
 async function exportHtml(){
@@ -1105,6 +1118,71 @@ async function buildHtml(){
   const r=await buildVault(DB,USERS,VAULT.it,ROTATE);
   const html=PRISTINE.replace(/(<script id="vault" type="application\/json">)[\s\S]*?(<\/script>)/, (_,a,b)=>a+JSON.stringify(r.vault)+b);
   return {html,...r};
+}
+
+/* ================= E-SHOP VSEPROAGRO.CZ – AUTOMATICKÉ STAHOVÁNÍ ================= */
+const ES_FEED='https://europe-west1-vseproagro.cloudfunctions.net/cenikExport', ES_MAXAGE=20*3600e3, ES_MIN=1000, LS_ESLAST='fimas_cenik_es_last';
+let ESC=null, ES_BUSY=false;
+function esLast(){ const a=Date.parse(lsGet(LS_ESLAST)||'')||0, b=(DB&&DB.esAuto&&Date.parse(DB.esDate||''))||0; return Math.max(a,b); }
+function renderEs(){
+  if(!$('esState')) return;
+  $('esKey').value=''; $('esKey').placeholder=ESC&&ESC.key?'Klíč uložen – vložte nový pro změnu':'Přístupový klíč e-shopu';
+  $('esState').textContent=ESC&&ESC.key?'· zapnuto':'· vypnuto – vložte přístupový klíč';
+  $('btnEsNow').disabled=!(ESC&&ESC.key)||ES_BUSY;
+  const es=(DB&&DB.eshop)||[], m=ITEMS.filter(i=>i.es).length, l=esLast();
+  $('esStat').innerHTML=es.length?`Data e-shopu: <b>${esc(DB.esSrc||'export')}</b>`+(DB.esDate?` · ${new Date(DB.esDate).toLocaleString('cs-CZ')}`:'')+` · ${n0(es.length)} dílů · spárováno ${n0(m)} skladových položek`+
+    (l&&DB.esAuto?`<br>Poslední kontrola e-shopu: ${new Date(l).toLocaleString('cs-CZ')}`:''):'Data e-shopu zatím nejsou nahrána.';
+}
+async function esSaveKey(){
+  const msg=$('msgEsAuto'), k=$('esKey').value.trim();
+  if(!k){ msg.className='msg err'; msg.textContent='Vložte přístupový klíč e-shopu.'; return; }
+  const old=ESC; ESC={...(old||{}),key:k};
+  const res=await esFetch(false,true);
+  if(res.auth){ ESC=old; renderEs(); return; }    // odmítnutý klíč se neukládá
+  if(!res.published){                              // klíč uložit i bez změny dat
+    await saveUsersLocal(); setDirty(true);
+    if(GH&&GH.token&&GH.auto!==false) await publish(true);
+  }
+  renderEs();
+}
+async function esAuto(){ if(S&&S.r==='admin'&&ESC&&ESC.key&&Date.now()-esLast()>ES_MAXAGE) await esFetch(true); }
+/* vrací {ok, changed, published, auth}; auth = e-shop odmítl klíč */
+async function esFetch(auto,fromSave){
+  const msg=$('msgEsAuto');
+  if(!ESC||!ESC.key){ msg.className='msg err'; msg.textContent='Nejdřív vložte přístupový klíč e-shopu.'; return {}; }
+  if(ES_BUSY) return {}; ES_BUSY=true; renderEs();
+  const say=(cls,h)=>{ msg.className='msg '+cls; msg.innerHTML=h; if(auto&&cls==='err') toast('E-shop se nepodařilo stáhnout – viz Správa dat, krok 2'); };
+  let AUTHERR=false;
+  say('info','Stahuji export z e-shopu vseproagro.cz…');
+  try{
+    let r;
+    try{ r=await fetch(ES_FEED,{headers:{'Authorization':'Bearer '+ESC.key},cache:'no-store'}); }
+    catch(e){ throw new Error('E-shop neodpovídá (výpadek připojení nebo serveru). Zkuste to později.'); }
+    if(!r.ok){
+      const j=await r.json().catch(()=>({}));
+      if(r.status===401){ AUTHERR=true; throw new Error('E-shop odmítl přístupový klíč (neplatný nebo chybí). Vložte správný klíč.'); }
+      if(r.status===502) throw new Error('E-shop se teď nepodařilo načíst. Zkuste to později.');
+      throw new Error('E-shop odpověděl chybou '+r.status+(j.error?': '+j.error:'')+'.');
+    }
+    const text=decode(await r.arrayBuffer());
+    let es; try{ es=importEshop(text,'vseproagro.cz'); }catch(e){ throw new Error('Export se nepodařilo přečíst: '+e.message); }
+    if(es.length<ES_MIN) throw new Error(`Přišlo jen ${n0(es.length)} dílů (méně než ${n0(ES_MIN)}), export je asi neúplný.`);
+    const now=new Date().toISOString(); lsSet(LS_ESLAST,now);
+    if(JSON.stringify(es)===JSON.stringify(DB.eshop||[])&&DB.esAuto){
+      say('ok',`Staženo ${n0(es.length)} dílů – oproti minule beze změny, publikace není potřeba.`); return {ok:true};
+    }
+    DB={...DB,eshop:es,esSrc:'vseproagro.cz',esDate:now,esAuto:true,date:now};
+    prepare(DB); doSearch(); const okl=await saveLocal(); setDirty(true); renderEs();
+    const m=ITEMS.filter(i=>i.es).length;
+    let h=`Staženo <b>${n0(es.length)}</b> dílů z e-shopu vseproagro.cz, spárováno <b>${n0(m)}</b> skladových položek.`;
+    if(!okl) h+=' <br>Data se nepodařilo uložit v prohlížeči – publikujte je hned na web.';
+    say('ok',h); renderEs();
+    if(GH&&GH.token&&GH.auto!==false){ say('ok',h+' <br>Publikuji na web…'); const okp=await publish(true); say(okp?'ok':'err',h+(okp?' <br><b>Publikováno na web.</b>':' <br>Automatická publikace selhala – viz krok 4.')); return {ok:true,changed:true,published:okp}; }
+    else if(!fromSave) toast('E-shop aktualizován – publikujte na web');
+    return {ok:true,changed:true};
+  }catch(err){
+    say('err','Stažení z e-shopu selhalo: '+esc(err.message)+' Zůstávají předchozí data e-shopu.'); return {auth:AUTHERR};
+  }finally{ ES_BUSY=false; renderEs(); }
 }
 
 /* ================= PUBLIKACE NA GITHUB ================= */
