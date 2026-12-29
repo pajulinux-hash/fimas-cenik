@@ -202,8 +202,6 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 .slide.af .pts li{border-left-color:#ec7a1c}
 .slide.af:has(.contain){background:radial-gradient(circle at 75% 45%,#3a3f46,#23262b 70%)}
 .slide.af .photo.contain{width:50%;background-size:92%;background-position:50% 40%}
-.slide.af:has(.qrbox) .photo.contain{width:46%;background-position:55% 12%}
-.slide.af .qr{width:17vh;height:17vh}
 .slide.af .applogo{height:13vh}
 .slide.af .qrbox{border-bottom-color:#ec7a1c}
 .vpacard{background:#fff;border-radius:2.4vh;padding:4vh 3vw;box-shadow:0 2vh 5vh rgba(0,0,0,.4)}
@@ -250,6 +248,16 @@ body.msg.urgent #ticker b{background:#fff;color:#c0392b}
 .zchips span.hl{background:#ecb736;color:#16301a;border-color:#ecb736}
 .zchips svg{width:3vh;height:2vh;border-radius:2px;box-shadow:0 0 0 1px rgba(0,0,0,.3)}
 .mapsvg .vodic{stroke:#f2f2f2;stroke-width:1.6;stroke-dasharray:4 4;opacity:.8}
+/* QR kód v textovém sloupci – nezasahuje do obrázku */
+.txt .qrbox{position:static;flex:none;align-self:flex-start;margin-top:2.4vh;padding:1.1vh 1.1vh .8vh;border-radius:1.2vh;border-bottom-width:.6vh;box-shadow:0 1.2vh 3vh rgba(0,0,0,.35)}
+.txt .qr{width:12vh;height:12vh}
+.txt .qrbox p{margin:.6vh 0 0;font-size:1.45vh;letter-spacing:.02em;line-height:1.1}
+.urlrow{display:flex;align-items:center;gap:3.5vh;margin-top:1vh}
+.urlrow .qrbox{margin-top:0}
+.urlrow .url{margin:0}
+.slide.af .title{font-size:6.2vh}
+.slide.af .txt{padding-bottom:8vh}
+.slide.af .applogo{max-height:8vh}
 </style>
 </head>
 <body>
@@ -537,14 +545,16 @@ SLIDES.forEach(s => {
   if (s.map) { el.innerHTML = mapaSVG(MAPA, MAPA_LOGO) + `<div class="txt">${s.html}</div>`;
     el.querySelector(".zchips").innerHTML = EXPEDICE.zeme.map(z=>`<span class="${z.hodne?"hl":""}"><svg viewBox="0 0 30 20">${vlajkaSVG(z.kod,30,20)}</svg>${z.nazev}</span>`).join("");
     loop.appendChild(el); dots.appendChild(document.createElement("i")); return; }
-  if (s.side) { el.innerHTML = `<div class="side">${s.side}</div><div class="txt">${s.html}</div>${qrHtml}`; loop.appendChild(el); dots.appendChild(document.createElement("i")); return; }
+  if (s.side) { el.innerHTML = `<div class="side">${s.side}</div><div class="txt">${s.html}${qrHtml}</div>`; loop.appendChild(el); dots.appendChild(document.createElement("i")); return; }
   if (s.cls) el.classList.add(s.cls);
   if (s.video) { el.classList.add("vid"); el.innerHTML = `<video src="${s.video}" muted playsinline preload="auto"></video>`; el.dataset.hold = s.hold||0; loop.appendChild(el); dots.appendChild(document.createElement("i")); return; }
   el.innerHTML = `<div class="photo${s.contain?" contain":""}${s.logo?" logo":""}${s.full?" full":""}" style="background-image:url('${s.photo}')"></div><div class="shade${s.full?" full":""}"></div>${s.extra||""}
-    <div class="txt">${s.html}</div>${s.qr?`<div class="qrbox"><div class="qr" data-url="${s.qr}"></div><p>Naskenujte telefonem</p></div>`:""}`;
+    <div class="txt">${s.html}${qrHtml}</div>`;
   loop.appendChild(el); dots.appendChild(document.createElement("i"));
   if (s.hi) { const im = new Image(); im.onload = () => el.querySelector(".photo").style.backgroundImage = `url('${s.hi}')`; im.src = s.hi; }
 });
+document.querySelectorAll(".txt .qrbox").forEach(q => { const u = q.parentElement.querySelector(".url"); if (!u) return;
+  const row = document.createElement("div"); row.className = "urlrow"; u.replaceWith(row); row.append(u, q); });
 window.addEventListener("load", () => document.querySelectorAll(".qr").forEach(b => {
   if (typeof QRCode === "undefined") { b.closest(".qrbox").style.display = "none"; return; }
   new QRCode(b,{text:b.dataset.url,width:400,height:400,colorDark:"#1f3d23",correctLevel:QRCode.CorrectLevel.M});
@@ -576,7 +586,9 @@ function show(i){
 /* HLÁŠENÍ: soubor hlaseni.txt na GitHubu
    1. řádek = nadpis, další řádky = text, "platí do: 16.11.2026", "důležité: ano"; řádky s # se ignorují; prázdný soubor = nic */
 function parseMsg(txt){
-  const lines=txt.split(/\r?\n/).map(l=>l.trim()).filter(l=>l && !l.startsWith("#"));
+  let lines=txt.split(/\r?\n/).map(l=>l.trim()).filter(l=>l && !l.startsWith("#"));
+  if(lines.some(l=>/^zobrazit:\s*(ne|n|no|0)\b/i.test(l))) return null;   // vypínač: „zobrazit: ne“
+  lines=lines.filter(l=>!/^zobrazit:/i.test(l));
   if(!lines.length) return null;
   let until=null, urgent=false; const body=[];
   for(const l of lines.slice(1)){

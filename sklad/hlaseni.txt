@@ -6,6 +6,7 @@
 #   další řádky = podrobnější text (nepovinné)
 #   platí do: 16.11.2026   = po tomto dni hlášení samo zmizí (nepovinné, doporučeno)
 #   důležité: ano          = červený pruh a hlášení častěji ve smyčce (nepovinné)
+#   zobrazit: ne           = hlášení se neukazuje (text zůstane uložený); pro zapnutí přepište na  zobrazit: ano
 #
 # Příklad:
 # Uzavření prodejny a pneuservisu v pondělí 16. 11. 2026
@@ -16,3 +17,4 @@
 #platí do: 03.01.2027
 # důležité: ano
 Vítejte v našem informačním systému FIMAS 1.0.027
+zobrazit: ne
