@@ -16,5 +16,5 @@
 #autor: Pavel Juráček
 #platí do: 03.01.2027
 # důležité: ano
-Vítejte v našem informačním systému FIMAS 1.0.027
+# Vítejte v našem informačním systému FIMAS 1.0.027
 zobrazit: ne
